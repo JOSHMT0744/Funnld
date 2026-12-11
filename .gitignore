@@ -1,0 +1,15 @@
+/node_modules
+/.next/
+/out/
+/build
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+npm-debug.log*
+
+# Settings and secrets
+.env*
+!.env.example
+
+# The pipeline's data (PIPELINE_DATA_DIR)
+/data

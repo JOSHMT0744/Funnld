@@ -1,0 +1,25 @@
+# Funnld on one server: `docker compose up -d --build`. Settings come from
+# .env beside this file (see .env.example). Put HTTPS in front of it (Caddy,
+# nginx, a tunnel): sign-in cookies and Claude's OAuth need it.
+#
+# The data lives in the funnld-data volume, which rebuilds keep.
+# deploy/pipeline-backup.sh copies it out, for a nightly timer.
+services:
+  funnld:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_PIPELINE_CURRENCY: ${NEXT_PUBLIC_PIPELINE_CURRENCY:-}
+        NEXT_PUBLIC_PIPELINE_TIME_ZONE: ${NEXT_PUBLIC_PIPELINE_TIME_ZONE:-}
+        NEXT_PUBLIC_PIPELINE_LOCALE: ${NEXT_PUBLIC_PIPELINE_LOCALE:-}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - funnld-data:/app/data
+
+volumes:
+  funnld-data:

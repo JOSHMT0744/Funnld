@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+/* Fonts are loaded in layout.tsx with next/font. */
+@theme inline {
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+html {
+  /* The accent colour: open folders, today's outreach, flags. */
+  --theme: #19539a;
+
+  /* What a phone covers at the screen's edges (notch, rounded corners,
+     home bar; zero elsewhere), rounded up to whole cells. */
+  --safe-x: round(up, max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)), var(--grid));
+  --safe-top: round(up, env(safe-area-inset-top, 0px), var(--grid));
+  --safe-bottom: round(up, env(safe-area-inset-bottom, 0px), var(--grid));
+}
+
+html,
+body {
+  margin: 0;
+  background: #fff;
+}
