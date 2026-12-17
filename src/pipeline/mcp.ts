@@ -1,6 +1,7 @@
 import "server-only";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { CHANNELS, missingDetail } from "./channels";
 import { CHUTE_REASONS, findStage, STAGES, STATUSES, stageIndex, stageName } from "./stages";
 import { describeEvent, lastActions, needsAttention, researchThisWeek as countResearch, stageFigures, waiting, type LastAction } from "./stats";
 import { CURRENCY, ownerName, pipelineTitle } from "./config";
@@ -63,6 +64,7 @@ function brief(d: Deal, last?: LastAction) {
     status: d.status,
     last_action: last ? { what: last.text, at: last.at } : null,
     next_step: d.next_step,
+    ...(d.kind === "person" ? { channel: d.channel || null, find_first: missingDetail(d) ?? null } : {}),
     next_due: d.next_due,
     ...(d.kind === "person" ? { value: d.value } : { fit: d.fit ? Number(d.fit) : null, fit_reason: d.fit_reason, review: d.review || null }),
     tags: d.tags,
@@ -78,6 +80,12 @@ const text = {
   email: z.string().describe("Email address, or empty to clear"),
   phone: z.string().describe("Phone number, or empty to clear"),
   linkedin: z.string().describe("LinkedIn profile URL"),
+  address: z.string().describe("Postal address, for letters"),
+  channel: z
+    .enum(["", ...CHANNELS.map((c) => c.id)])
+    .describe(
+      "The best way to reach them for the next step (email, linkedin, phone or letter), or empty to clear. Each needs its contact detail: email, linkedin, phone or address",
+    ),
   website: z.string().describe("The company's website"),
   source: z.string().describe("Where they came from, e.g. LinkedIn, intro, event"),
   next_step: z.string().describe("The next thing to do"),
@@ -120,7 +128,8 @@ export function pipelineServer(): McpServer {
         "company), and they start at Qualified lead. People then move down the funnel: " +
         STAGE_LIST +
         ". Any lead can be disqualified at any stage (the disqualify tool, with a reason): it keeps its stage and is marked lost. Parked leads keep their stage too. Each person has contact details (email, " +
-        "phone, LinkedIn), a next step, standing notes and dated notes (log_note). Use funnel_summary for an overview " +
+        "phone, LinkedIn, postal address), a next step with the best way to reach them for it (channel: email, linkedin, phone or letter), standing notes and dated notes (log_note). " +
+        "When a person's channel has no contact detail yet (find_first), finding it comes before the next step: look it up, then set it with update_lead. Use funnel_summary for an overview " +
         "and list_leads to find leads and their ids; every change is logged in the lead's history. To fill the top of " +
         "the funnel, read get_target_profile, look for companies that fit, check_companies to skip ones already here, " +
         `and add_companies with a fit score and reason: they wait for ${owner || "the owner"} to keep or reject them.`,
@@ -132,7 +141,7 @@ export function pipelineServer(): McpServer {
     {
       title: "Funnel summary",
       description:
-        "The funnel now: for each stage, its 'move on when' rule, how many are in it (companies waiting to be qualified for the first stage, active people after), how many were disqualified at it, how many ever reached it and the share that went on; plus totals and how many need a nudge (overdue next step, or stale).",
+        "The funnel now: for each stage, its 'move on when' rule, how many are in it (companies waiting to be qualified for the first stage, active people after), how many were disqualified at it, how many ever reached it and the share that went on; plus totals, how many need a nudge (overdue next step, or stale), and how many active people still need the contact detail for their channel (list_leads find_first).",
       annotations: { readOnlyHint: true },
     },
     () =>
@@ -158,6 +167,7 @@ export function pipelineServer(): McpServer {
           parked: deals.filter((d) => d.status === "parked").length,
           disqualified: deals.filter((d) => d.status === "lost").length,
           need_a_nudge: [...active, ...targets].filter((d) => needsAttention(d)).length,
+          contact_to_find: active.filter((d) => missingDetail(d)).length,
           currency: CURRENCY,
           active_value: active.reduce((sum, d) => sum + (Number(d.value) || 0), 0),
         };
@@ -169,19 +179,23 @@ export function pipelineServer(): McpServer {
     {
       title: "List leads",
       description:
-        "Companies and people, furthest down the funnel first, each with what happened last and the next step. Filter by kind, stage, company, status, those needing a nudge, or a search over name, company, role, email, tags and source. Contact details, notes and history are left out: use get_lead for those.",
+        "Companies and people, furthest down the funnel first, each with what happened last and the next step. Filter by kind, stage, company, status, those needing a nudge, people whose channel's contact detail is still to find, or a search over name, company, role, email, tags and source. Contact details, notes and history are left out: use get_lead for those.",
       inputSchema: {
         kind: z.enum(["company", "person"]).optional(),
         stage: z.string().optional().describe("A stage id or name"),
         company: z.string().optional().describe("Only people at this company (name or id)"),
         status: z.enum([...STATUSES, "all"]).optional().describe("Default active"),
         needs_nudge: z.boolean().optional().describe("Only active leads that are overdue or stale"),
+        find_first: z
+          .boolean()
+          .optional()
+          .describe("Only people whose channel's contact detail is missing (e.g. channel email but no email yet)"),
         search: z.string().optional(),
         limit: z.number().int().min(1).max(500).optional().describe("Default 100"),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ kind, stage, company, status = "active", needs_nudge, search, limit = 100 }) =>
+    ({ kind, stage, company, status = "active", needs_nudge, find_first, search, limit = 100 }) =>
       run(async () => {
         const stageId = stage ? findStage(stage) : undefined;
         if (stage && !stageId) throw new PipelineError(`“${stage}” isn’t a stage. Stages: ${STAGES.map((s) => s.id).join(", ")}.`);
@@ -195,6 +209,7 @@ export function pipelineServer(): McpServer {
           .filter((d) => !stageId || d.stage === stageId)
           .filter((d) => !at || (d.kind === "person" && (d.company_id === company || d.company.toLowerCase() === at)))
           .filter((d) => !needs_nudge || needsAttention(d))
+          .filter((d) => !find_first || missingDetail(d))
           .filter((d) => !needle || [d.name, d.company, d.role, d.email, d.tags, d.source].some((f) => f.toLowerCase().includes(needle)))
           .sort((a, b) => stageIndex(b.stage) - stageIndex(a.stage) || (a.next_due || "9999").localeCompare(b.next_due || "9999"));
         return { total: leads.length, leads: leads.slice(0, limit).map((d) => brief(d, last.get(d.id))) };
@@ -206,7 +221,7 @@ export function pipelineServer(): McpServer {
     {
       title: "Get a lead",
       description:
-        "One lead in full. A person: contact details (email, phone, LinkedIn), standing notes, every dated note and the full history. A company: website, notes, history, and its people.",
+        "One lead in full. A person: contact details (email, phone, LinkedIn, postal address), standing notes, every dated note and the full history. A company: website, notes, history, and its people.",
       inputSchema: { id: z.string() },
       annotations: { readOnlyHint: true },
     },
@@ -221,7 +236,7 @@ export function pipelineServer(): McpServer {
         return {
           ...brief(lead, last.get(id)),
           ...(lead.kind === "person"
-            ? { contact: { email: lead.email, phone: lead.phone, linkedin: lead.link } }
+            ? { contact: { email: lead.email, phone: lead.phone, linkedin: lead.link, address: lead.address } }
             : { website: lead.link, people: peopleAt(deals, id).map((p) => brief(p, last.get(p.id))) }),
           source: lead.source,
           notes: lead.notes,
@@ -345,9 +360,11 @@ export function pipelineServer(): McpServer {
         email: text.email.optional(),
         phone: text.phone.optional(),
         linkedin: text.linkedin.optional(),
+        address: text.address.optional(),
         stage: z.string().optional().describe("A stage id or name after suspected; default qualified"),
         source: text.source.optional(),
         next_step: text.next_step.optional(),
+        channel: text.channel.optional(),
         next_due: text.next_due.optional(),
         value: text.value.optional(),
         tags: text.tags.optional(),
@@ -371,9 +388,11 @@ export function pipelineServer(): McpServer {
         email: text.email.optional(),
         phone: text.phone.optional(),
         linkedin: text.linkedin.optional().describe("A person's LinkedIn profile URL"),
+        address: text.address.optional(),
         website: text.website.optional().describe("A company's website"),
         source: text.source.optional(),
         next_step: text.next_step.optional(),
+        channel: text.channel.optional(),
         next_due: text.next_due.optional(),
         value: text.value.optional(),
         tags: text.tags.optional(),
@@ -387,7 +406,7 @@ export function pipelineServer(): McpServer {
         const { lead } = await lookup(id);
         const fields = fieldsFrom(input);
         if (lead.kind === "company") {
-          for (const k of ["company", "role", "email", "phone", "value"] as const) {
+          for (const k of ["company", "role", "email", "phone", "address", "channel", "value"] as const) {
             if (fields[k] !== undefined) throw new PipelineError(`A company has no ${k}; that belongs on its people.`);
           }
         }

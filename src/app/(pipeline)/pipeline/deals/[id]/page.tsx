@@ -7,6 +7,7 @@ import { stageName } from "@/pipeline/stages";
 import { describeEvent, lastActions } from "@/pipeline/stats";
 import { peopleAt, readDeals, readEvents, type Deal as Lead, type PipelineEvent } from "@/pipeline/store";
 import DealForm from "../../deal-form";
+import { NextStep } from "../../deal-row";
 import Header from "../../header";
 import { ago, figure, heading, link, shortDate, small } from "../../ui";
 import { DeleteButton, NoteForm } from "./deal-tools";
@@ -125,13 +126,14 @@ async function LeadView({ params }: { params: PageProps<"/pipeline/deals/[id]">[
   );
 }
 
-/** A person's contact details: each a link that starts the contact. */
+/** A person's contact details (each a link that starts the contact, but the address) and their next step. */
 function Contact({ lead }: { lead: Lead }) {
   const items = [
     lead.email && { label: "Email", value: lead.email, href: `mailto:${lead.email}` },
     lead.phone && { label: "Phone", value: lead.phone, href: `tel:${lead.phone.replace(/[^\d+]/g, "")}` },
     lead.link && { label: "LinkedIn", value: lead.link.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""), href: lead.link },
-  ].filter(Boolean) as { label: string; value: string; href: string }[];
+    lead.address && { label: "Address", value: lead.address },
+  ].filter(Boolean) as { label: string; value: string; href?: string }[];
   return (
     <section>
       <h2 className={section}>Contact</h2>
@@ -141,9 +143,13 @@ function Contact({ lead }: { lead: Lead }) {
             <div key={i.label} className="contents">
               <dt className="text-black/45">{i.label}</dt>
               <dd className="truncate">
-                <a href={i.href} className={link} {...(i.label === "LinkedIn" ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}>
-                  {i.value}
-                </a>
+                {i.href ? (
+                  <a href={i.href} className={link} {...(i.label === "LinkedIn" ? { target: "_blank", rel: "noopener noreferrer nofollow" } : {})}>
+                    {i.value}
+                  </a>
+                ) : (
+                  <span className="text-[#282828]">{i.value}</span>
+                )}
               </dd>
             </div>
           ))}
@@ -151,12 +157,9 @@ function Contact({ lead }: { lead: Lead }) {
       ) : (
         <p className={`${small} text-black/45`}>No contact details yet: add them under Edit details.</p>
       )}
-      {lead.next_step && (
-        <p className={`${small} mt-[calc(var(--grid)*0.3)] text-black/70`}>
-          Next: {lead.next_step}
-          {lead.next_due && <span className={`${figure} ml-2 text-black/45`}>{shortDate(lead.next_due)}</span>}
-        </p>
-      )}
+      <p className={`${small} mt-[calc(var(--grid)*0.3)] text-black/70 empty:hidden`}>
+        <NextStep deal={lead} />
+      </p>
     </section>
   );
 }

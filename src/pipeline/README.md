@@ -13,8 +13,12 @@ leads along. The data is plain CSV.
   stage, and stays there. Adding the person to talk to at a company
   qualifies it: people start at *Qualified lead* and move on from there,
   filed under their company. Each person has contact details (email, phone,
-  LinkedIn), a next step, standing notes and dated notes, and a last action
-  worked out from their history.
+  LinkedIn, postal address), a next step, standing notes and dated notes,
+  and a last action worked out from their history.
+- **Best way to reach them.** Each person's next step can say how: email,
+  LinkedIn, phone or letter (`channels.ts`). While that way's contact
+  detail is missing, the next step reads "Find their email address first",
+  and Claude can list who needs one (`list_leads` with `find_first`).
 - **Stages.** There are nine, each with a "move on when" rule
   (`stages.ts`). The board shows them as a centred pyramid of bars;
   clicking a bar opens that stage's folder in place.
@@ -35,8 +39,8 @@ leads along. The data is plain CSV.
   and the like, or by website domain, whatever their status.
 - **Share links.** Read-only links with no login, to the whole funnel or
   one lead. Each lasts a day, a week, a month or until revoked. Notes,
-  values and profile links show only if the link allows them; email and
-  phone never do.
+  values and profile links show only if the link allows them; email,
+  phone and address never do.
 - **Import and export** of both CSV files. A backup is taken before any
   import or delete.
 - **MCP server** at `/pipeline/mcp`, for Claude Code (fixed token) and
@@ -68,6 +72,8 @@ Key files in `src/pipeline/`:
   guarded against.
 - `stages.ts`: the stages, statuses and suggested chute reasons. Edit this
   to change your funnel.
+- `channels.ts`: the ways to reach a person, and the contact detail each
+  needs.
 - `stats.ts`: stage figures, last actions, outreach counts.
 - `auth.ts`, `session.ts`, `gate.ts`: sign-in, signed session cookies and
   the proxy check.

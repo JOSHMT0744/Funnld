@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { appendFile, copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { CHANNELS, findChannel } from "./channels";
 import { parseCsvRecords, toCsv } from "./csv";
 import { STAGES, findStage, isStatus, stageIndex, type StageId, type Status } from "./stages";
 
@@ -38,10 +39,12 @@ export const DEAL_COLUMNS = [
   "email",
   "phone",
   "link",
+  "address",
   "source",
   "stage",
   "status",
   "next_step",
+  "channel",
   "next_due",
   "value",
   "tags",
@@ -74,10 +77,12 @@ export const EDITABLE = [
   "email",
   "phone",
   "link",
+  "address",
   "source",
   "stage",
   "status",
   "next_step",
+  "channel",
   "next_due",
   "value",
   "tags",
@@ -115,8 +120,11 @@ function toDeal(r: Record<string, string>): Deal {
   d.stage = d.kind === "company" ? "suspected" : stage && stage !== "suspected" ? stage : FIRST_PERSON_STAGE;
   d.status = isStatus(d.status) ? d.status : "active";
   if (d.kind === "company") {
+    // These belong on a company's people.
     d.company = "";
     d.company_id = "";
+    d.channel = "";
+    d.address = "";
   }
   return d;
 }
@@ -207,10 +215,12 @@ const LIMITS: Record<(typeof EDITABLE)[number], number> = {
   email: 200,
   phone: 40,
   link: 500,
+  address: 300,
   source: 80,
   stage: 40,
   status: 10,
   next_step: 200,
+  channel: 10,
   next_due: 10,
   value: 20,
   tags: 200,
@@ -226,8 +236,9 @@ export const REVIEWS = ["", "to_review", "kept"] as const;
 /**
  * What someone sent for a deal, checked and tidied: trimmed, within its
  * length, a real stage and status, the date as YYYY-MM-DD, the value a
- * plain number (currency signs, commas and spaces dropped), and the link a web address
- * (so it is safe to make into a link). Only the fields given are returned.
+ * plain number (currency signs, commas and spaces dropped), the link a web address
+ * (so it is safe to make into a link), and the channel one of channels.ts.
+ * Only the fields given are returned.
  */
 export function cleanInput(input: DealInput): DealInput {
   const out: DealInput = {};
@@ -265,6 +276,11 @@ export function cleanInput(input: DealInput): DealInput {
       } catch {
         throw new PipelineError(`“${v}” isn’t a web address.`);
       }
+    } else if (key === "channel" && v !== "") {
+      const channel = findChannel(v);
+      if (!channel)
+        throw new PipelineError(`The way to reach them must be ${CHANNELS.map((c) => c.name).join(", ")} or empty, not “${v}”.`);
+      v = channel;
     } else if (key === "fit" && v !== "") {
       if (!/^[1-5]$/.test(v)) throw new PipelineError(`Fit must be a whole number from 1 to 5, not “${v}”.`);
     } else if (key === "review") {

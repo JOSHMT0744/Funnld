@@ -2,6 +2,7 @@
 
 import { CURRENCY_SYMBOL } from "@/pipeline/config";
 import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { CHANNELS } from "@/pipeline/channels";
 import { STAGES, STATUSES } from "@/pipeline/stages";
 import { createDeal, saveDeal, type FormState } from "./actions";
 import { body, button, input, small } from "./ui";
@@ -16,10 +17,12 @@ export type DealValues = {
   email: string;
   phone: string;
   link: string;
+  address: string;
   source: string;
   stage: string;
   status: string;
   next_step: string;
+  channel: string;
   next_due: string;
   value: string;
   tags: string;
@@ -39,7 +42,8 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
 
 /**
  * Adding a lead (no id) or changing one: a company (name, website, next
- * step, notes) or a person (contact details too, and the stage). A
+ * step, notes) or a person (contact details too, the best way to reach
+ * them, and the stage). A
  * person's company is typed by name, picked from `companies` or new (the
  * store adds it). Changing the stage or status can carry a note, kept with
  * the move in its history.
@@ -96,6 +100,9 @@ export default function DealForm({ deal, companies = [] }: { deal: DealValues; c
             <Field label="LinkedIn">
               <input name="link" defaultValue={deal.link} maxLength={500} className={input} placeholder="linkedin.com/in/…" />
             </Field>
+            <Field label="Postal address (for letters)" wide>
+              <input name="address" defaultValue={deal.address} maxLength={300} className={input} />
+            </Field>
             <Field label="Stage">
               <select name="stage" defaultValue={deal.stage} className={input}>
                 {STAGES.slice(1).map((s) => (
@@ -137,6 +144,20 @@ export default function DealForm({ deal, companies = [] }: { deal: DealValues; c
             ))}
           </select>
         </Field>
+        {person && (
+          <Field label="Best way to reach them">
+            <select name="channel" defaultValue={deal.channel} className={input}>
+              <option value="" className="text-black">
+                Not decided
+              </option>
+              {CHANNELS.map((c) => (
+                <option key={c.id} value={c.id} className="text-black">
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Next step">
           <input
             name="next_step"

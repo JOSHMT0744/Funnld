@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { channelName, missingDetail } from "@/pipeline/channels";
 import { stageName } from "@/pipeline/stages";
 import { needsAttention, type LastAction } from "@/pipeline/stats";
 import type { Deal } from "@/pipeline/store";
@@ -8,8 +9,8 @@ import { ago, figure, money, shortDate, small } from "./ui";
 /**
  * One lead in a folder (folder-tree.tsx). The first line says who: a
  * person's name and role, or a company's name. The second, what happened
- * last and when, then the next step and when it's due (flagged if overdue
- * or stale). On the board the name opens the lead and `actions` holds its
+ * last and when, then the next step (NextStep) and when it's due (flagged
+ * if overdue or stale). On the board the name opens the lead and `actions` holds its
  * buttons; a shared view leaves both out, and hides the value and notes
  * unless the link allows them. `showStage` names the stage, for folders
  * that hold more than one (parked, lost).
@@ -65,13 +66,10 @@ export default function DealRow({
               <span className="text-black/70">{last.text}</span> <span className="text-black/40">{ago(last.at)}</span>
             </>
           )}
-          {d.next_step && (
+          {hasNextStep(d) && (
             <>
               {last && <span className="text-black/30"> · </span>}
-              Next: {d.next_step}
-              {d.next_due && (
-                <span className={`${figure} ml-1 ${flag === "overdue" ? "text-[var(--theme)]" : "text-black/45"}`}>{shortDate(d.next_due)}</span>
-              )}
+              <NextStep deal={d} overdue={flag === "overdue"} />
             </>
           )}
           {flag && <span className="ml-2 bg-[var(--theme)] px-1 text-white">{flag === "overdue" ? "Overdue" : "Stale"}</span>}
@@ -80,6 +78,38 @@ export default function DealRow({
       </div>
       {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </li>
+  );
+}
+
+function hasNextStep(d: Deal): boolean {
+  return Boolean(d.next_step || (d.kind === "person" && d.channel));
+}
+
+/**
+ * A lead's next step: the way to reach them, if chosen, then, while that
+ * way's contact detail is missing, finding it first; then the step itself
+ * and when it's due. "Next (Email): Find their email address first ·
+ * Send the intro, 14 Dec".
+ */
+export function NextStep({ deal: d, overdue = false }: { deal: Deal; overdue?: boolean }) {
+  if (!hasNextStep(d)) return null;
+  const by = d.kind === "person" ? channelName(d.channel) : "";
+  const missing = missingDetail(d);
+  return (
+    <>
+      Next{by && ` (${by})`}:{" "}
+      {missing && (
+        <>
+          <span className="text-[var(--theme)]">
+            Find their {missing}
+            {d.next_step && " first"}
+          </span>
+          {d.next_step && <span className="text-black/55"> · </span>}
+        </>
+      )}
+      {d.next_step || (!missing && `${by === "Phone" ? "Call" : by === "Letter" ? "Write to" : "Message"} them`)}
+      {d.next_due && <span className={`${figure} ml-1 ${overdue ? "text-[var(--theme)]" : "text-black/45"}`}>{shortDate(d.next_due)}</span>}
+    </>
   );
 }
 
